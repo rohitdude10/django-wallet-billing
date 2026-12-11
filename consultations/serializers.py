@@ -14,7 +14,7 @@ class AssignProviderSerializer(serializers.Serializer):
 
 class SessionSerializer(serializers.ModelSerializer):
     user_id = serializers.IntegerField(read_only=True)
-    provider_id = serializers.IntegerField(read_only=True)
+    provider_id = serializers.IntegerField(read_only=True, allow_null=True)
 
     class Meta:
         model = ConsultationSession

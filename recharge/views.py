@@ -7,6 +7,7 @@ from rest_framework import status
 from rest_framework.permissions import IsAuthenticated, AllowAny
 from rest_framework.exceptions import ValidationError
 
+from accounts.permissions import IsUserRole
 from recharge.serializers import (
     RechargeInitiateSerializer,
     RechargeSerializer,
@@ -16,7 +17,7 @@ from recharge.services import RechargeService
 
 
 class RechargeInitiateView(APIView):
-    permission_classes = [IsAuthenticated]
+    permission_classes = [IsAuthenticated, IsUserRole]
 
     def post(self, request):
         # Only USER role can recharge a wallet.

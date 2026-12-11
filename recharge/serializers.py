@@ -8,7 +8,7 @@ class RechargeInitiateSerializer(serializers.Serializer):
     amount = serializers.DecimalField(
         max_digits=12,
         decimal_places=2,
-        min_value=0.01
+        min_value=__import__("decimal").Decimal("0.01")
     )
 
 
