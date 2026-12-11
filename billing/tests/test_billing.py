@@ -214,3 +214,45 @@ class TestSessionBilling:
 
         assert self.wallet.balance == balance_after_first_billing
         assert self.wallet.balance == Decimal("0.00")
+
+
+    @pytest.mark.django_db
+    def test_duplicate_billing_does_not_deduct_twice(
+        accepted_session,
+        wallet,
+    ):
+        # Start the session using your existing test helper.
+        session = accepted_session
+
+        start_time = timezone.now()
+
+        session.status = ConsultationSession.Status.IN_PROGRESS
+        session.started_at = start_time
+        session.save()
+
+        WalletService.credit(
+            wallet_id=wallet.id,
+            amount=Decimal("500.00"),
+            idempotency_key="billing-test-credit",
+        )
+
+        billing_time = start_time + timedelta(minutes=2)
+
+        with patch("billing.services.timezone.now", return_value=billing_time):
+            BillingService.bill_session(
+                session_id=session.id,
+                actor=session.user,
+            )
+
+            BillingService.bill_session(
+                session_id=session.id,
+                actor=session.user,
+            )
+
+        wallet.refresh_from_db()
+        session.refresh_from_db()
+
+        assert session.billed_minutes == 2
+        assert session.total_billed == Decimal("100.00")
+        assert wallet.balance == Decimal("400.00")
+        assert session.billing_records.count() == 2

@@ -199,3 +199,37 @@ class TestSessionLifecycle:
 
         assert response.status_code == 400
         assert "detail" in response.data
+
+    @pytest.mark.django_db
+    def test_provider_cannot_accept_another_providers_session():
+        user = User.objects.create_user(
+            username="session_user",
+            password="test123",
+            role="USER",
+        )
+
+        provider1 = User.objects.create_user(
+            username="provider_one",
+            password="test123",
+            role="PROVIDER",
+        )
+
+        provider2 = User.objects.create_user(
+            username="provider_two",
+            password="test123",
+            role="PROVIDER",
+        )
+
+        session = SessionService.create_session(user=user)
+
+        SessionService.assign_provider(
+            session_id=session.id,
+            user=user,
+            provider_id=provider1.id,
+        )
+
+        with pytest.raises(ValidationError):
+            SessionService.accept_session(
+                session_id=session.id,
+                provider=provider2,
+            )
