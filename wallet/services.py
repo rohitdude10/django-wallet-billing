@@ -217,5 +217,6 @@ class WalletService:
                 "updated_at",
             ]
         )
+        wallet.refresh_from_db()
 
         return wallet_transaction
