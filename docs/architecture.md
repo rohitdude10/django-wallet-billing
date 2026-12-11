@@ -1,0 +1,1 @@
+![](./architecture.assets/image.png)
