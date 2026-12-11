@@ -164,50 +164,6 @@ class SessionService:
     @staticmethod
     @transaction.atomic
     def end_session(session_id, actor):
-        session = (
-            ConsultationSession.objects
-            .select_for_update()
-            .get(id=session_id)
-        )
-
-        if session.status != ConsultationSession.Status.IN_PROGRESS:
-            raise ValidationError(
-                "Only in-progress sessions can be ended."
-            )
-
-        if actor.role == "USER" and session.user_id == actor.id:
-            ended_by = ConsultationSession.EndedBy.USER
-
-        elif (
-            actor.role == "PROVIDER"
-            and session.provider_id == actor.id
-        ):
-            ended_by = ConsultationSession.EndedBy.PROVIDER
-
-        else:
-            raise ValidationError(
-                "You are not allowed to end this session."
-            )
-
-        session.status = ConsultationSession.Status.COMPLETED
-        session.ended_at = timezone.now()
-        session.ended_by = ended_by
-        session.end_reason = "Session ended manually."
-
-        session.save(update_fields=[
-            "status",
-            "ended_at",
-            "ended_by",
-            "end_reason",
-            "updated_at"
-        ])
-
-        return session
-
-
-    @staticmethod
-    @transaction.atomic
-    def end_session(session_id, actor):
 
         from billing.services import BillingService
 
@@ -225,10 +181,13 @@ class SessionService:
                 "Only active sessions can be ended."
             )
 
-        if actor.id == session.user_id:
+        if actor.role == "USER" and actor.id == session.user_id:
             ended_by = ConsultationSession.EndedBy.USER
 
-        elif actor.id == session.provider_id:
+        elif (
+            actor.role == "PROVIDER"
+            and actor.id == session.provider_id
+        ):
             ended_by = ConsultationSession.EndedBy.PROVIDER
 
         else:

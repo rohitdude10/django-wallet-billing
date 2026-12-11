@@ -1,5 +1,6 @@
 from datetime import timedelta
 from decimal import Decimal
+from types import SimpleNamespace
 from unittest.mock import patch
 
 import pytest
@@ -132,10 +133,7 @@ class TestSessionBilling:
         assert response.status_code == 400
 
 
-    @patch("billing.services.timezone.now")
-    def test_session_ends_when_balance_is_insufficient(
-        self, mock_now
-    ):
+    def test_session_ends_when_balance_is_insufficient(self):
         # Leave only ₹50 in the wallet.
         WalletService.debit(
             wallet_id=self.wallet.id,
@@ -145,13 +143,14 @@ class TestSessionBilling:
             description="Test balance adjustment"
         )
 
-        mock_now.return_value = (
-            self.session.started_at + timedelta(minutes=2)
-        )
-
-        response = self.client.post(
-            f"/api/billing/sessions/{self.session.id}/bill/"
-        )
+        billing_time = self.session.started_at + timedelta(minutes=2)
+        with patch(
+            "billing.services.timezone",
+            SimpleNamespace(now=lambda: billing_time),
+        ):
+            response = self.client.post(
+                f"/api/billing/sessions/{self.session.id}/bill/"
+            )
 
         assert response.status_code == 200
 
@@ -179,10 +178,7 @@ class TestSessionBilling:
             session=self.session
         ).count() == 1
 
-    @patch("billing.services.timezone.now")
-    def test_system_ended_session_cannot_be_billed_again(
-        self, mock_now
-    ):
+    def test_system_ended_session_cannot_be_billed_again(self):
         WalletService.debit(
             wallet_id=self.wallet.id,
             amount=Decimal("450.00"),
@@ -191,13 +187,14 @@ class TestSessionBilling:
             description="Test balance adjustment"
         )
 
-        mock_now.return_value = (
-            self.session.started_at + timedelta(minutes=2)
-        )
-
-        first_response = self.client.post(
-            f"/api/billing/sessions/{self.session.id}/bill/"
-        )
+        billing_time = self.session.started_at + timedelta(minutes=2)
+        with patch(
+            "billing.services.timezone",
+            SimpleNamespace(now=lambda: billing_time),
+        ):
+            first_response = self.client.post(
+                f"/api/billing/sessions/{self.session.id}/bill/"
+            )
 
         assert first_response.status_code == 200
 
@@ -214,45 +211,3 @@ class TestSessionBilling:
 
         assert self.wallet.balance == balance_after_first_billing
         assert self.wallet.balance == Decimal("0.00")
-
-
-    @pytest.mark.django_db
-    def test_duplicate_billing_does_not_deduct_twice(
-        accepted_session,
-        wallet,
-    ):
-        # Start the session using your existing test helper.
-        session = accepted_session
-
-        start_time = timezone.now()
-
-        session.status = ConsultationSession.Status.IN_PROGRESS
-        session.started_at = start_time
-        session.save()
-
-        WalletService.credit(
-            wallet_id=wallet.id,
-            amount=Decimal("500.00"),
-            idempotency_key="billing-test-credit",
-        )
-
-        billing_time = start_time + timedelta(minutes=2)
-
-        with patch("billing.services.timezone.now", return_value=billing_time):
-            BillingService.bill_session(
-                session_id=session.id,
-                actor=session.user,
-            )
-
-            BillingService.bill_session(
-                session_id=session.id,
-                actor=session.user,
-            )
-
-        wallet.refresh_from_db()
-        session.refresh_from_db()
-
-        assert session.billed_minutes == 2
-        assert session.total_billed == Decimal("100.00")
-        assert wallet.balance == Decimal("400.00")
-        assert session.billing_records.count() == 2

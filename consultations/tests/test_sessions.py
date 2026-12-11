@@ -198,10 +198,13 @@ class TestSessionLifecycle:
         )
 
         assert response.status_code == 400
-        assert "detail" in response.data
+        assert (
+            "Only provider-accepted sessions can be started."
+            in str(response.data)
+        )
 
     @pytest.mark.django_db
-    def test_provider_cannot_accept_another_providers_session():
+    def test_provider_cannot_accept_another_providers_session(self):
         user = User.objects.create_user(
             username="session_user",
             password="test123",

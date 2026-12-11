@@ -7,7 +7,6 @@ from rest_framework.test import APIClient
 from django.contrib.auth import get_user_model
 
 from wallet.models import Wallet
-from recharge.models import Recharge
 
 
 User = get_user_model()
@@ -167,30 +166,3 @@ class TestRechargeFlow:
 
         self.wallet.refresh_from_db()
         assert self.wallet.balance == Decimal("500.00")
-
-    @pytest.mark.django_db
-    def test_duplicate_success_callback_credits_once():
-        user = User.objects.create_user(
-            username="recharge_user",
-            password="test123",
-            role="USER",
-        )
-
-        recharge = RechargeService.initiate(
-            user=user,
-            amount=Decimal("500.00"),
-        )
-
-        RechargeService.process_callback(
-            reference=recharge.reference,
-            status="success",
-        )
-
-        RechargeService.process_callback(
-            reference=recharge.reference,
-            status="success",
-        )
-
-        wallet = Wallet.objects.get(user=user)
-
-        assert wallet.balance == Decimal("500.00")

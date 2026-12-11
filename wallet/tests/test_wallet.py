@@ -1,7 +1,7 @@
 import pytest
 from decimal import Decimal
 from django.contrib.auth import get_user_model
-from rest_framework.exceptions import ValidationError
+from django.core.exceptions import ValidationError
 
 from wallet.models import Wallet
 from wallet.services import WalletService

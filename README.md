@@ -121,7 +121,7 @@ django-wallet-billing/
 ### Clone the repository
 
 ```
-git clone <repository-url>
+git clone https://github.com/rohitdude10/django-wallet-billing.git
 cd django-wallet-billing
 ```
 
@@ -149,24 +149,34 @@ pip install -r requirements.txt
 
 ### Configure environment variables
 
-Create a `.env` file or configure the variables in your shell according to your settings implementation.
-
-Example:
+The project reads environment variables directly; it does not load a `.env`file. For local development in PowerShell:
 
 ```
-DEBUG=True
-SECRET_KEY=replace-with-a-secure-secret
-DATABASE_URL=postgresql://username:password@localhost:5432/wallet_billing
+$env:SECRET_KEY = "replace-with-a-random-local-development-secret"
+$env:DEBUG = "True"
+$env:ALLOWED_HOSTS = "localhost,127.0.0.1"
 ```
 
-The database configuration must match the environment-variable names implemented in `config/settings.py`.
+`SECRET_KEY` falls back to a randomly generated value when unset. Set a stable, private value in deployment environments. `DEBUG` defaults to `False`.
+
+SQLite is used by default. To use PostgreSQL, set the following variables instead:
+
+```
+$env:DB_ENGINE = "postgres"
+$env:DB_NAME = "wallet_billing"
+$env:DB_USER = "postgres"
+$env:DB_PASSWORD = "your-database-password"
+$env:DB_HOST = "localhost"
+$env:DB_PORT = "5432"
+```
 
 ### Run migrations
 
 ```
-python manage.py makemigrations
 python manage.py migrate
 ```
+
+Run `python manage.py makemigrations` only after changing models.
 
 ### Create a superuser
 
@@ -344,6 +354,10 @@ Critical wallet and billing operations use database transactions to maintain con
 ### Idempotency
 
 Unique idempotency keys prevent duplicate wallet transactions and repeated billing deductions.
+
+### Per-minute billing and insufficient balance
+
+The session stores its per-minute rate, and billing charges only fully elapsed minutes. Each charged minute has a unique billing record, so a repeated billing request cannot charge it again. Billing runs synchronously when its endpoint is called (and when a session is ended); if the wallet cannot cover the next minute, the session is completed with the system as the ending actor and the actual elapsed time recorded.
 
 ### Database constraints
 
