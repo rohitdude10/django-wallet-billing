@@ -1,4 +1,3 @@
-
 from rest_framework import serializers
 
 from consultations.models import ConsultationSession
@@ -29,6 +28,10 @@ class SessionSerializer(serializers.ModelSerializer):
             "ended_at",
             "ended_by",
             "end_reason",
+            "billed_minutes",
+            "total_billed",
+            "actual_duration_seconds",
             "created_at",
+            "updated_at",
         ]
         read_only_fields = fields

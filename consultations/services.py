@@ -203,3 +203,72 @@ class SessionService:
         ])
 
         return session
+
+
+    @staticmethod
+    @transaction.atomic
+    def end_session(session_id, actor):
+
+        from billing.services import BillingService
+
+        try:
+            session = (
+                ConsultationSession.objects
+                .select_for_update()
+                .get(id=session_id)
+            )
+        except ConsultationSession.DoesNotExist:
+            raise ValidationError("Session not found.")
+
+        if session.status != ConsultationSession.Status.IN_PROGRESS:
+            raise ValidationError(
+                "Only active sessions can be ended."
+            )
+
+        if actor.id == session.user_id:
+            ended_by = ConsultationSession.EndedBy.USER
+
+        elif actor.id == session.provider_id:
+            ended_by = ConsultationSession.EndedBy.PROVIDER
+
+        else:
+            raise ValidationError(
+                "You are not authorized to end this session."
+            )
+
+        # Bill all fully elapsed minutes before manual completion.
+        BillingService.bill_session(
+            session_id=session.id,
+            actor=actor
+        )
+
+        session.refresh_from_db()
+
+        # Billing may already have ended the session due to
+        # insufficient balance. Do not overwrite its system reason.
+        if session.status == ConsultationSession.Status.COMPLETED:
+            return session
+
+        now = timezone.now()
+
+        session.status = ConsultationSession.Status.COMPLETED
+        session.ended_at = now
+        session.ended_by = ended_by
+        session.end_reason = "Session ended manually."
+        session.actual_duration_seconds = max(
+            0,
+            int((now - session.started_at).total_seconds())
+        )
+
+        session.save(
+            update_fields=[
+                "status",
+                "ended_at",
+                "ended_by",
+                "end_reason",
+                "actual_duration_seconds",
+                "updated_at"
+            ]
+        )
+
+        return session

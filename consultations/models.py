@@ -79,6 +79,7 @@ class ConsultationSession(models.Model):
         decimal_places=2,
         default=0
     )
+    actual_duration_seconds = models.PositiveIntegerField(default=0)
 
     class Meta:
         ordering = ["-created_at"]

@@ -130,3 +130,87 @@ class TestSessionBilling:
         )
 
         assert response.status_code == 400
+
+
+    @patch("billing.services.timezone.now")
+    def test_session_ends_when_balance_is_insufficient(
+        self, mock_now
+    ):
+        # Leave only ₹50 in the wallet.
+        WalletService.debit(
+            wallet_id=self.wallet.id,
+            amount=Decimal("450.00"),
+            idempotency_key="reduce-wallet-for-insufficient-test",
+            reference="reduce-wallet-for-insufficient-test",
+            description="Test balance adjustment"
+        )
+
+        mock_now.return_value = (
+            self.session.started_at + timedelta(minutes=2)
+        )
+
+        response = self.client.post(
+            f"/api/billing/sessions/{self.session.id}/bill/"
+        )
+
+        assert response.status_code == 200
+
+        self.wallet.refresh_from_db()
+        self.session.refresh_from_db()
+
+        # First minute succeeds, second minute cannot be paid.
+        assert self.wallet.balance == Decimal("0.00")
+        assert self.session.billed_minutes == 1
+        assert self.session.total_billed == Decimal("50.00")
+
+        assert self.session.status == (
+            ConsultationSession.Status.COMPLETED
+        )
+
+        assert self.session.ended_by == (
+            ConsultationSession.EndedBy.SYSTEM
+        )
+
+        assert self.session.end_reason == "insufficient_balance"
+
+        assert self.session.actual_duration_seconds == 120
+
+        assert BillingRecord.objects.filter(
+            session=self.session
+        ).count() == 1
+
+    @patch("billing.services.timezone.now")
+    def test_system_ended_session_cannot_be_billed_again(
+        self, mock_now
+    ):
+        WalletService.debit(
+            wallet_id=self.wallet.id,
+            amount=Decimal("450.00"),
+            idempotency_key="reduce-wallet-for-repeat-test",
+            reference="reduce-wallet-for-repeat-test",
+            description="Test balance adjustment"
+        )
+
+        mock_now.return_value = (
+            self.session.started_at + timedelta(minutes=2)
+        )
+
+        first_response = self.client.post(
+            f"/api/billing/sessions/{self.session.id}/bill/"
+        )
+
+        assert first_response.status_code == 200
+
+        self.wallet.refresh_from_db()
+        balance_after_first_billing = self.wallet.balance
+
+        second_response = self.client.post(
+            f"/api/billing/sessions/{self.session.id}/bill/"
+        )
+
+        assert second_response.status_code == 400
+
+        self.wallet.refresh_from_db()
+
+        assert self.wallet.balance == balance_after_first_billing
+        assert self.wallet.balance == Decimal("0.00")
